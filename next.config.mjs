@@ -12,6 +12,15 @@ const nextConfig = {
       },
     },
   },
+  async redirects() {
+    return [
+      {
+        source: '/dashboard/kanban',
+        destination: '/Kanban',
+        permanent: false,
+      },
+    ];
+  },
 };
 
 export default nextConfig;
