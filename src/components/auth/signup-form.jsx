@@ -7,19 +7,8 @@ import { cn } from "cn";
 import { supabase } from "@/supabaseClient";
 
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field";
+import { Card,CardContent,CardDescription,CardHeader,CardTitle,} from "@/components/ui/card";
+import {Field,FieldDescription,FieldGroup,FieldLabel,} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 
 export function SignupForm({ className, ...props }) {
@@ -108,7 +97,7 @@ export function SignupForm({ className, ...props }) {
                 <Input
                   id="email"
                   type="email"
-                  placeholder="me@example.com"
+                  placeholder="Aimer_67@gmail.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required

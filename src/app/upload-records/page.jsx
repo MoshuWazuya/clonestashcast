@@ -1,214 +1,280 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import PageContainer from '@/components/layout/page-container';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { supabase } from '@/supabaseClient';
-import {
-  Upload,
-  Link as LinkIcon,
-  Loader2,
-  Database,
-  FileText,
-  Calendar,
-  AlertCircle,
-  CheckCircle2,
-  Plus,
-  Trash2,
-  FileSpreadsheet,
-  RefreshCw
+import { toast, Toaster } from 'sonner';
+import {Upload,X,Database,FileText,Calendar,AlertCircle,CheckCircle2,Plus,Trash2,FileSpreadsheet,RefreshCw
 } from 'lucide-react';
-
-const CATEGORIES = ['Food','Drinks','Finance','Customer Service','Operations','Healthcare','Education','Other'];
+import {
+  FileUpload,
+  FileUploadDropzone,
+  FileUploadItem,
+  FileUploadItemDelete,
+  FileUploadItemMetadata,
+  FileUploadItemPreview,
+  FileUploadItemProgress,
+  FileUploadList,
+  FileUploadTrigger,
+} from '@/components/ui/file-upload';
 
 export default function UploadRecordsPage() {
-  const [viewMode, setViewMode] = useState('upload'); // 'upload' | 'datasets'
-  const [uploadMethod, setUploadMethod] = useState('file'); // 'file' | 'url'
-  const [loading, setLoading] = useState(false);
-  const [loadingDatasets, setLoadingDatasets] = useState(false);
-  const [datasets, setDatasets] = useState([]);
+  const [viewMode, setViewMode] = useState('upload'); // 'upload' | 'records'
+  const [loadingRecords, setLoadingRecords] = useState(false);
+  const [salesRecords, setSalesRecords] = useState([]);
   const [statusMessage, setStatusMessage] = useState(null); // { type: 'success' | 'error', text: '' }
 
-  // Form State
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [category, setCategory] = useState('Food');
-  const [source, setSource] = useState('');
-  const [sourceUrl, setSourceUrl] = useState('');
-  const [file, setFile] = useState(null);
-  const [previewInfo, setPreviewInfo] = useState(null); // { rowCount, headers }
+  // Upload state
+  const [files, setFiles] = useState([]);
+  const [previewInfo, setPreviewInfo] = useState(null); // { rowCount, headers, totalColumns }
+  const [selectedYear, setSelectedYear] = useState('');
+  const [currentYear, setCurrentYear] = useState(2025);
 
-  const fileInputRef = useRef(null);
+  // Set the year on the client only (avoids Next.js prerender instability with new Date())
+  useEffect(() => {
+    const year = new Date().getFullYear();
+    setCurrentYear(year);
+    setSelectedYear(year.toString());
+  }, []);
 
-  // Fetch datasets from Supabase
-  const fetchDatasets = async () => {
+  // Fetch upload logs from Supabase (one entry per CSV upload)
+  const fetchSalesRecords = async () => {
     try {
-      setLoadingDatasets(true);
+      setLoadingRecords(true);
       const { data, error } = await supabase
-        .from('datasets')
+        .from('upload_log')
         .select('*')
         .order('created_at', { ascending: false });
 
       if (error) {
-        console.error('Error fetching datasets:', error);
+        console.error('Error fetching upload logs:', error);
       } else {
-        setDatasets(data || []);
+        setSalesRecords(data || []);
       }
     } catch (err) {
-      console.error('Fetch datasets error:', err);
+      console.error('Fetch upload logs error:', err);
     } finally {
-      setLoadingDatasets(false);
+      setLoadingRecords(false);
     }
   };
 
   useEffect(() => {
-    fetchDatasets();
+    fetchSalesRecords();
   }, []);
 
-  // Parse CSV text helper
+  // Parse CSV text helper — handles your format:
+  // NO.,STOCK CODE,DESCRIPTION,SALES QTY ,U'PRICE,AMOUNT
   const parseCSV = (csvText) => {
     const lines = csvText.split('\n').filter((line) => line.trim());
     if (lines.length < 2) {
       throw new Error('CSV must contain at least a header row and one data row.');
     }
-    const headers = lines[0].split(',').map((h) => h.trim().replace(/^["']|["']$/g, ''));
 
-    const rows = lines.slice(1).map((line) => {
-      const values = line.split(',').map((v) => v.trim().replace(/^["']|["']$/g, ''));
-      const row = {};
-      headers.forEach((header, index) => {
-        const val = values[index] ?? '';
-        row[header] = isNaN(Number(val)) || val === '' ? val : Number(val);
-      });
-      return row;
-    });
+    // Normalize headers
+    const rawHeaders = lines[0].split(',').map((h) => h.trim().replace(/^["']|["']$/g, ''));
 
-    return { headers, rows };
-  };
-
-  // Handle local file selection and quick preview
-  const handleFileChange = async (e) => {
-    const selectedFile = e.target.files?.[0] || null;
-    setFile(selectedFile);
-    setStatusMessage(null);
-
-    if (selectedFile) {
-      try {
-        const text = await selectedFile.text();
-        const { headers, rows } = parseCSV(text);
-        setPreviewInfo({
-          rowCount: rows.length,
-          headers: headers.slice(0, 8),
-          totalColumns: headers.length
-        });
-        if (!name) {
-          setName(selectedFile.name.replace(/\.[^/.]+$/, ''));
+    const rows = [];
+    for (let i = 1; i < lines.length; i++) {
+      // Handle commas inside quoted fields (e.g., "MEN"" BIORE...")
+      const values = [];
+      let current = '';
+      let inQuotes = false;
+      for (const char of lines[i]) {
+        if (char === '"') {
+          inQuotes = !inQuotes;
+        } else if (char === ',' && !inQuotes) {
+          values.push(current.trim().replace(/^["']|["']$/g, ''));
+          current = '';
+        } else {
+          current += char;
         }
-      } catch (err) {
-        setPreviewInfo(null);
       }
-    } else {
-      setPreviewInfo(null);
+      values.push(current.trim().replace(/^["']|["']$/g, ''));
+
+      // Map to our expected fields by position:
+      // 0=NO., 1=STOCK CODE, 2=DESCRIPTION, 3=SALES QTY, 4=U'PRICE, 5=AMOUNT
+      if (values.length >= 6) {
+        const stockCode = values[1]?.trim();
+        const description = values[2]?.trim();
+        const salesQty = values[3]?.trim();
+        const unitPrice = values[4]?.trim();
+        const amount = values[5]?.trim();
+
+        if (stockCode && description) {
+          rows.push({
+            stock_code: stockCode,
+            description: description,
+            sales_qty: salesQty,
+            unit_price: unitPrice,
+            amount: amount,
+          });
+        }
+      }
     }
+
+    return { headers: rawHeaders, rows };
   };
 
-  // Submit Handler: File Upload
-  const handleFileUpload = async (e) => {
-    e.preventDefault();
-    setStatusMessage(null);
-    setLoading(true);
+  // Direct upload handler
+  const onUpload = React.useCallback(
+    async (uploadedFiles, { onProgress, onSuccess, onError }) => {
+      try {
+        const uploadPromises = uploadedFiles.map(async (file) => {
+          try {
+            if (!file.name.toLowerCase().endsWith('.csv')) {
+              throw new Error('Only .csv files are supported');
+            }
+
+            const text = await file.text();
+            const { headers, rows } = parseCSV(text);
+
+            if (rows.length === 0) {
+              throw new Error('No valid data rows found in CSV');
+            }
+
+            setPreviewInfo({
+              rowCount: rows.length,
+              headers: headers.slice(0, 8),
+              totalColumns: headers.length,
+            });
+
+            // Simulate progress chunks
+            const totalChunks = 10;
+            let uploadedChunks = 0;
+            for (let i = 0; i < totalChunks; i++) {
+              await new Promise((resolve) =>
+                setTimeout(resolve, Math.random() * 80 + 40),
+              );
+              uploadedChunks++;
+              const progress = (uploadedChunks / totalChunks) * 85;
+              onProgress(file, progress);
+            }
+
+            // Try to auto-detect year from filename (e.g., "2025 Cleaned.csv")
+            const yearMatch = file.name.match(/(20\d{2})/);
+            const uploadYear = yearMatch ? yearMatch[1] : selectedYear;
+
+            // Upload to API
+            const response = await fetch('/api/datasets/upload', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                year: parseInt(uploadYear),
+                data: rows,
+              }),
+            });
+
+            const result = await response.json();
+            if (!response.ok) {
+              throw new Error(result.error || 'Failed to upload records');
+            }
+
+            onProgress(file, 100);
+            await new Promise((resolve) => setTimeout(resolve, 200));
+            onSuccess(file);
+
+            toast.success(`Year ${uploadYear} records uploaded!`, {
+              description: `${result.salesInserted} items recorded, ${result.productsUpserted} new products added`,
+            });
+
+            fetchSalesRecords();
+          } catch (error) {
+            console.error('Upload error:', error);
+            onError(
+              file,
+              error instanceof Error ? error : new Error('Upload failed'),
+            );
+            toast.error(error.message || 'Upload failed');
+          }
+        });
+
+        await Promise.all(uploadPromises);
+      } catch (error) {
+        console.error('Unexpected error during upload:', error);
+      }
+    },
+    [selectedYear],
+  );
+
+  const onFileReject = React.useCallback((file, message) => {
+    toast(message, {
+      description: `"${file.name.length > 20 ? `${file.name.slice(0, 20)}...` : file.name}" has been rejected`,
+    });
+  }, []);
+
+  // Delete an upload record (and its associated Sales + Sales_List data)
+  const handleDeleteRecord = async (uploadId, salesId, year) => {
+    if (!confirm(`Are you sure you want to delete the Year ${year} sales record and all associated sales data?`)) return;
 
     try {
-      if (!file) {
-        throw new Error('Please select a CSV file');
+      let targetSalesId = salesId;
+
+      // If salesId is not stored in upload_log, find it by year date
+      if (!targetSalesId) {
+        const { data: foundSales } = await supabase
+          .from('Sales')
+          .select('sales_id')
+          .eq('sale_date', `${year}-12-31`)
+          .maybeSingle();
+        if (foundSales) {
+          targetSalesId = foundSales.sales_id;
+        }
       }
 
-      const text = await file.text();
-      const { rows } = parseCSV(text);
+      // Delete Sales_List entries first (or cascaded)
+      if (targetSalesId) {
+        const { error: listErr } = await supabase
+          .from('Sales_List')
+          .delete()
+          .eq('sales_id', targetSalesId);
+        if (listErr) console.warn('Sales_List delete note:', listErr.message);
 
-      const response = await fetch('/api/datasets/upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name,
-          description,
-          category,
-          source: source || 'CSV Upload',
-          sourceUrl: '',
-          data: rows
-        })
-      });
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.error || 'Failed to upload dataset');
+        const { error: salesErr } = await supabase
+          .from('Sales')
+          .delete()
+          .eq('sales_id', targetSalesId);
+        if (salesErr) {
+          console.error('Error deleting Sales record:', salesErr);
+          alert(`Failed to delete Sales entry: ${salesErr.message}`);
+          return;
+        }
       }
 
-      setStatusMessage({
-        type: 'success',
-        text: `Dataset "${name}" with ${rows.length.toLocaleString()} rows successfully uploaded!`
-      });
+      // Delete the upload log entry
+      const { error: logErr } = await supabase.from('upload_log').delete().eq('id', uploadId);
+      if (logErr) {
+        alert(`Failed to delete upload log: ${logErr.message}`);
+        return;
+      }
 
-      // Reset form
-      setName('');
-      setDescription('');
-      setSource('');
-      setFile(null);
-      setPreviewInfo(null);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-
-      fetchDatasets();
+      setSalesRecords((prev) => prev.filter((d) => d.id !== uploadId));
+      toast.success(`Year ${year} record and sales data deleted successfully`);
     } catch (err) {
-      console.error('Upload error:', err);
-      setStatusMessage({
-        type: 'error',
-        text: err.message || 'An unexpected error occurred during upload'
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  
-
-  // Delete dataset handler
-  const handleDeleteDataset = async (id, datasetName) => {
-    if (!confirm(`Are you sure you want to delete "${datasetName}"?`)) return;
-
-    try {
-      const { error } = await supabase.from('datasets').delete().eq('id', id);
-      if (error) {
-        alert(`Failed to delete: ${error.message}`);
-      } else {
-        setDatasets((prev) => prev.filter((d) => d.id !== id));
-      }
-    } catch (err) {
+      console.error('Delete error:', err);
       alert(`Delete error: ${err.message}`);
     }
   };
 
   return (
     <PageContainer>
+      <Toaster richColors position="top-right" />
       <div className='font-sans flex flex-1 flex-col gap-6 max-w-5xl mx-auto w-full'>
         {/* Navigation & Header Bar */}
         <div className='flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4'>
           <div>
             <div className='flex items-center gap-2'>
               <h1 className='text-2xl sm:text-3xl font-bold tracking-tight text-foreground'>
-                {viewMode === 'upload' ? 'Upload Records' : 'Manage Datasets'}
+                {viewMode === 'upload' ? 'Upload Records' : 'Sales Records'}
               </h1>
               <Badge variant='outline' className='text-xs font-normal ml-2'>
-                {datasets.length} {datasets.length === 1 ? 'Dataset' : 'Datasets'}
+                {salesRecords.length} {salesRecords.length === 1 ? 'Record' : 'Records'}
               </Badge>
             </div>
             <p className='text-sm text-muted-foreground mt-1'>
-              Upload CSV files and manage analytical datasets.
+              Upload yearly sales CSV files into your inventory system.
             </p>
           </div>
 
@@ -217,11 +283,11 @@ export default function UploadRecordsPage() {
               <Button
                 variant='outline'
                 size='sm'
-                onClick={() => setViewMode('datasets')}
+                onClick={() => setViewMode('records')}
                 className='gap-2 text-xs'
               >
                 <Database className='h-4 w-4' />
-                View Datasets ({datasets.length})
+                View Records ({salesRecords.length})
               </Button>
             ) : (
               <Button
@@ -230,17 +296,17 @@ export default function UploadRecordsPage() {
                 className='gap-2 text-xs'
               >
                 <Plus className='h-4 w-4' />
-                Upload New Dataset
+                Upload New Record
               </Button>
             )}
             <Button
               variant='ghost'
               size='icon-sm'
-              onClick={fetchDatasets}
-              title='Refresh Datasets'
-              disabled={loadingDatasets}
+              onClick={fetchSalesRecords}
+              title='Refresh Records'
+              disabled={loadingRecords}
             >
-              <RefreshCw className={`h-4 w-4 ${loadingDatasets ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-4 w-4 ${loadingRecords ? 'animate-spin' : ''}`} />
             </Button>
           </div>
         </div>
@@ -276,261 +342,160 @@ export default function UploadRecordsPage() {
           <div className='space-y-6'>
             <Card className='border border-border/70 shadow-sm'>
               <CardHeader className='pb-4'>
-                <CardTitle className='text-lg font-semibold'>Upload New Dataset</CardTitle>
+                <CardTitle className='text-lg font-semibold'>Upload Sales Records</CardTitle>
                 <CardDescription>
-                  Upload a CSV file or paste data from Kaggle, APIs, or any public web source.
+                  Upload a yearly sales CSV file (format: NO., STOCK CODE, DESCRIPTION, SALES QTY, U&apos;PRICE, AMOUNT)
                 </CardDescription>
               </CardHeader>
               <CardContent className='space-y-6'>
-                {/* Method Switcher Tabs */}
-                <div className='bg-muted p-1 rounded-xl text-muted-foreground text-sm font-medium'>
-                  <button
-                    type='button'
-                    onClick={() => {
-                      setUploadMethod('file');
-                      setStatusMessage(null);
-                    }}
-                    className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg transition-all w-full ${
-                      uploadMethod === 'file'
-                        ? 'bg-background text-foreground shadow-sm font-semibold'
-                        : 'hover:text-foreground'
-                    }`}
+                {/* Year selector */}
+                <div className='flex items-center gap-3'>
+                  <label className='text-sm font-medium text-foreground'>
+                    Sales Year:
+                  </label>
+                  <select
+                    value={selectedYear}
+                    onChange={(e) => setSelectedYear(e.target.value)}
+                    className='px-3 py-1.5 rounded-md border border-border bg-background text-sm text-foreground'
                   >
-                    <Upload className='h-4 w-4' />
-                    Upload File
-                  </button>
+                    {Array.from({ length: 10 }, (_, i) => {
+                      const y = currentYear - i;
+                      return <option key={y} value={y}>{y}</option>;
+                    })}
+                  </select>
+                  <span className='text-xs text-muted-foreground'>
+                    (auto-detected from filename if possible)
+                  </span>
                 </div>
 
-                {/* FILE UPLOAD */}
-                {uploadMethod === 'file' && (
-                  <form onSubmit={handleFileUpload} className='space-y-4'>
-                    <div className='space-y-1.5'>
-                      <Label htmlFor='dataset-name'>Dataset Name *</Label>
-                      <Input
-                        id='dataset-name'
-                        placeholder='e.g., Sales Kedai Jun 2026'
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        required
-                      />
-                    </div>
-
-                    <div className='space-y-1.5'>
-                      <Label htmlFor='dataset-description'>Description</Label>
-                      <Textarea
-                        id='dataset-description'
-                        placeholder='Brief description of the dataset contents...'
-                        value={description}
-                        onChange={(e) => setDescription(e.target.value)}
-                        rows={3}
-                      />
-                    </div>
-
-                    <div className='space-y-1.5'>
-                      <Label htmlFor='dataset-category'>Category *</Label>
-                      <select
-                        id='dataset-category'
-                        value={category}
-                        onChange={(e) => setCategory(e.target.value)}
-                        className='flex h-8 w-full rounded-2xl border border-input/60 bg-input/50 px-3 py-1 text-sm outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/30 text-foreground dark:bg-muted/40'
-                        required
-                      >
-                        {CATEGORIES.map((cat) => (
-                          <option key={cat} value={cat} className='bg-popover text-foreground'>
-                            {cat}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className='space-y-1.5 pt-1'>
-                      <Label htmlFor='dataset-file'>CSV File *</Label>
-                      <div className='flex items-center gap-3'>
-                        <Input
-                          id='dataset-file'
-                          ref={fileInputRef}
-                          type='file'
-                          accept='.csv'
-                          onChange={handleFileChange}
-                          required
-                          className='cursor-pointer file:cursor-pointer'
-                        />
+                <FileUpload
+                  value={files}
+                  onValueChange={(newFiles) => {
+                    setFiles(newFiles);
+                    if (!newFiles || newFiles.length === 0) {
+                      setPreviewInfo(null);
+                    }
+                  }}
+                  onUpload={onUpload}
+                  onFileReject={onFileReject}
+                  maxFiles={2}
+                  accept='.csv,text/csv'
+                  className='w-full'
+                  multiple
+                >
+                  <FileUploadDropzone className='w-full min-h-[180px]'>
+                    <div className='flex flex-col items-center gap-1 text-center'>
+                      <div className='flex items-center justify-center rounded-full border border-border/70 p-2.5 bg-muted/30'>
+                        <Upload className='size-6 text-muted-foreground' />
                       </div>
+                      <p className='text-sm font-medium'>Drag & drop CSV files here</p>
                       <p className='text-xs text-muted-foreground'>
-                        Upload a structured .csv file with column headers in the first row.
+                        Or click to browse (max 2 files)
                       </p>
                     </div>
-
-                    {/* Detected CSV summary preview */}
-                    {previewInfo && (
-                      <div className='p-3.5 rounded-xl border border-border/60 bg-muted/30 text-xs space-y-2'>
-                        <div className='flex items-center justify-between font-medium text-foreground'>
-                          <span className='flex items-center gap-1.5'>
-                            <FileSpreadsheet className='h-4 w-4 text-emerald-500' />
-                            Detected: {previewInfo.rowCount.toLocaleString()} rows ×{' '}
-                            {previewInfo.totalColumns} columns
-                          </span>
-                          <span className='text-muted-foreground'>Headers preview</span>
-                        </div>
-                        <div className='flex flex-wrap gap-1.5'>
-                          {previewInfo.headers.map((h, i) => (
-                            <span
-                              key={i}
-                              className='px-2 py-0.5 rounded-md bg-background border border-border/60 text-muted-foreground font-mono text-[11px]'
-                            >
-                              {h}
-                            </span>
-                          ))}
-                          {previewInfo.totalColumns > previewInfo.headers.length && (
-                            <span className='px-1.5 py-0.5 text-muted-foreground'>
-                              +{previewInfo.totalColumns - previewInfo.headers.length} more
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    <Button type='submit' disabled={loading} className='w-full h-9 mt-2'>
-                      {loading ? (
-                        <>
-                          <Loader2 className='mr-2 h-4 w-4 animate-spin' />
-                          Uploading & Processing Data...
-                        </>
-                      ) : (
-                        <>
-                          <Upload className='mr-2 h-4 w-4' />
-                          Upload Dataset
-                        </>
-                      )}
-                    </Button>
-                  </form>
-                )}
-
-                {/* URL IMPORT*/}
-                {uploadMethod === 'url' && (
-                  <form onSubmit={handleUrlImport} className='space-y-4'>
-                    <div className='space-y-1.5'>
-                      <Label htmlFor='dataset-name-url'>Dataset Name *</Label>
-                      <Input
-                        id='dataset-name-url'
-                        placeholder='e.g., Sales Kedai Jun 2026'
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        required
-                      />
-                    </div>
-
-                    <div className='space-y-1.5'>
-                      <Label htmlFor='dataset-description-url'>Description</Label>
-                      <Textarea
-                        id='dataset-description-url'
-                        placeholder='Brief description of the dataset...'
-                        value={description}
-                        onChange={(e) => setDescription(e.target.value)}
-                        rows={3}
-                      />
-                    </div>
-
-                    <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
-                      <div className='space-y-1.5'>
-                        <Label htmlFor='dataset-category-url'>Category *</Label>
-                        <select
-                          id='dataset-category-url'
-                          value={category}
-                          onChange={(e) => setCategory(e.target.value)}
-                          className='flex h-8 w-full rounded-2xl border border-input/60 bg-input/50 px-3 py-1 text-sm outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/30 text-foreground dark:bg-muted/40'
-                          required
+                    <FileUploadTrigger
+                      render={(props) => (
+                        <Button
+                          variant='outline'
+                          size='sm'
+                          className='mt-2 w-fit'
+                          {...props}
                         >
-                          {CATEGORIES.map((cat) => (
-                            <option key={cat} value={cat} className='bg-popover text-foreground'>
-                              {cat}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className='space-y-1.5'>
-                        <Label htmlFor='dataset-source-url'>Source (Optional)</Label>
-                        <Input
-                          id='dataset-source-url'
-                          placeholder='e.g., Kaggle, GitHub'
-                          value={source}
-                          onChange={(e) => setSource(e.target.value)}
-                        />
-                      </div>
-                    </div>
-
-                    <div className='space-y-1.5 pt-1'>
-                      <Label htmlFor='dataset-url'>Dataset URL *</Label>
-                      <Input
-                        id='dataset-url'
-                        type='url'
-                        placeholder='https://raw.githubusercontent.com/.../data.csv'
-                        value={sourceUrl}
-                        onChange={(e) => setSourceUrl(e.target.value)}
-                        required
-                      />
-                      <p className='text-xs text-muted-foreground'>
-                        Enter a direct link to a CSV file (e.g., raw GitHub CSV, Kaggle dataset export, or API).
-                      </p>
-                    </div>
-
-                    <Button type='submit' disabled={loading} className='w-full h-9 mt-2'>
-                      {loading ? (
-                        <>
-                          <Loader2 className='mr-2 h-4 w-4 animate-spin' />
-                          Importing from URL...
-                        </>
-                      ) : (
-                        <>
-                          <LinkIcon className='mr-2 h-4 w-4' />
-                          Import Dataset
-                        </>
+                          Browse files
+                        </Button>
                       )}
-                    </Button>
-                  </form>
+                    />
+                  </FileUploadDropzone>
+                  <FileUploadList>
+                    {files.map((file, index) => (
+                      <FileUploadItem key={index} value={file} className='flex-col'>
+                        <div className='flex w-full items-center gap-2'>
+                          <FileUploadItemPreview />
+                          <FileUploadItemMetadata />
+                          <FileUploadItemDelete
+                            render={(props) => (
+                              <Button
+                                variant='ghost'
+                                size='icon'
+                                className='size-7'
+                                {...props}
+                              >
+                                <X className='size-4' />
+                              </Button>
+                            )}
+                          />
+                        </div>
+                        <FileUploadItemProgress />
+                      </FileUploadItem>
+                    ))}
+                  </FileUploadList>
+                </FileUpload>
+
+                {/* Detected CSV summary preview */}
+                {previewInfo && (
+                  <div className='p-3.5 rounded-xl border border-border/60 bg-muted/30 text-xs space-y-2'>
+                    <div className='flex items-center justify-between font-medium text-foreground'>
+                      <span className='flex items-center gap-1.5'>
+                        <FileSpreadsheet className='h-4 w-4 text-primary' />
+                        Detected: {previewInfo.rowCount.toLocaleString()} items ×{' '}
+                        {previewInfo.totalColumns} columns
+                      </span>
+                      <span className='text-muted-foreground'>Headers preview</span>
+                    </div>
+                    <div className='flex flex-wrap gap-1.5'>
+                      {previewInfo.headers.map((h, i) => (
+                        <span
+                          key={i}
+                          className='px-2 py-0.5 rounded-md bg-background border border-border/60 text-muted-foreground font-mono text-[11px]'
+                        >
+                          {h}
+                        </span>
+                      ))}
+                      {previewInfo.totalColumns > previewInfo.headers.length && (
+                        <span className='px-1.5 py-0.5 text-muted-foreground'>
+                          +{previewInfo.totalColumns - previewInfo.headers.length} more
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 )}
               </CardContent>
             </Card>
 
             {/* Recent Uploads quick preview strip */}
-            {datasets.length > 0 && (
+            {salesRecords.length > 0 && (
               <div className='space-y-3'>
                 <div className='flex items-center justify-between'>
                   <h3 className='text-sm font-semibold text-foreground flex items-center gap-2'>
-                    <Database className='h-4 w-4 text-emerald-500' />
-                    Recently Uploaded Datasets
+                    <Database className='h-4 w-4 text-primary' />
+                    Recent Sales Records
                   </h3>
                   <button
-                    onClick={() => setViewMode('datasets')}
-                    className='text-xs text-emerald-500 hover:underline'
+                    onClick={() => setViewMode('records')}
+                    className='text-xs text-primary hover:underline'
                   >
-                    View all ({datasets.length})
+                    View all ({salesRecords.length})
                   </button>
                 </div>
 
                 <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5'>
-                  {datasets.slice(0, 3).map((ds) => (
+                  {salesRecords.slice(0, 3).map((ds) => (
                     <Card key={ds.id} className='border border-border/60 hover:shadow-sm transition-all'>
                       <CardHeader className='pb-2 pt-4 px-4'>
                         <div className='flex items-start justify-between gap-2'>
                           <CardTitle className='text-sm font-semibold truncate'>
-                            {ds.name}
+                            {ds.file_name}
                           </CardTitle>
                           <Badge variant='secondary' className='text-[10px] shrink-0 font-normal'>
-                            {ds.category}
+                            {ds.year}
                           </Badge>
                         </div>
-                        {ds.description && (
-                          <CardDescription className='text-xs line-clamp-1 mt-0.5'>
-                            {ds.description}
-                          </CardDescription>
-                        )}
+                        <CardDescription className='text-xs line-clamp-1 mt-0.5'>
+                          {ds.item_count} items • Total: ${ds.total_amount?.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        </CardDescription>
                       </CardHeader>
                       <CardContent className='px-4 pb-3 text-xs text-muted-foreground flex items-center justify-between'>
-                        <span>
-                          {ds.row_count?.toLocaleString() || 0} rows × {ds.column_count || 0} cols
-                        </span>
+                        <span>{ds.item_count} product records</span>
                         <span className='text-[11px]'>
                           {new Date(ds.created_at).toLocaleDateString()}
                         </span>
@@ -543,20 +508,20 @@ export default function UploadRecordsPage() {
           </div>
         )}
 
-       
-        {/* DATASETS DIRECTORY / BROWSE VIEW */}
-        
-        {viewMode === 'datasets' && (
+        {/* ==================================================================== */}
+        {/* VIEW 2: SALES RECORDS BROWSE VIEW                                   */}
+        {/* ==================================================================== */}
+        {viewMode === 'records' && (
           <div className='space-y-4'>
-            {datasets.length === 0 ? (
+            {salesRecords.length === 0 ? (
               <Card className='p-12 text-center border-dashed border-2'>
                 <div className='flex flex-col items-center justify-center space-y-3 max-w-sm mx-auto'>
                   <div className='flex items-center justify-center h-12 w-12 rounded-full bg-muted'>
                     <Database className='h-6 w-6 text-muted-foreground' />
                   </div>
-                  <h3 className='text-base font-semibold text-foreground'>No datasets yet</h3>
+                  <h3 className='text-base font-semibold text-foreground'>No records yet</h3>
                   <p className='text-xs text-muted-foreground'>
-                    Get started by uploading your first CSV file or importing from a web source.
+                    Get started by uploading your first yearly sales CSV file.
                   </p>
                   <Button
                     size='sm'
@@ -564,31 +529,31 @@ export default function UploadRecordsPage() {
                     className='gap-2 text-xs mt-2'
                   >
                     <Plus className='h-4 w-4' />
-                    Upload Your First Dataset
+                    Upload Your First Record
                   </Button>
                 </div>
               </Card>
             ) : (
               <div className='grid gap-4 md:grid-cols-2 lg:grid-cols-3'>
-                {datasets.map((dataset) => (
+                {salesRecords.map((record) => (
                   <Card
-                    key={dataset.id}
+                    key={record.id}
                     className='border border-border/60 hover:shadow-md transition-shadow relative flex flex-col justify-between'
                   >
                     <CardHeader className='pb-3'>
                       <div className='flex items-start justify-between'>
-                        <div className='flex items-center justify-center h-9 w-9 rounded-lg bg-emerald-500/10 text-emerald-500'>
+                        <div className='flex items-center justify-center h-9 w-9 rounded-lg bg-primary/10 text-primary'>
                           <Database className='h-5 w-5' />
                         </div>
-                        <span className='text-xs bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded-full font-medium'>
-                          {dataset.category}
+                        <span className='text-xs bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 rounded-full font-medium'>
+                          {record.year}
                         </span>
                       </div>
                       <CardTitle className='mt-3 text-base font-semibold'>
-                        {dataset.name}
+                        {record.file_name}
                       </CardTitle>
                       <CardDescription className='line-clamp-2 text-xs'>
-                        {dataset.description || 'No description provided.'}
+                        Annual sales data with {record.item_count} product entries
                       </CardDescription>
                     </CardHeader>
                     <CardContent className='pt-0'>
@@ -596,23 +561,18 @@ export default function UploadRecordsPage() {
                         <div className='flex items-center gap-2'>
                           <FileText className='h-3.5 w-3.5 text-muted-foreground' />
                           <span>
-                            {dataset.row_count?.toLocaleString()} rows × {dataset.column_count} columns
+                            {record.item_count} items • Total: ${record.total_amount?.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                           </span>
                         </div>
                         <div className='flex items-center gap-2'>
                           <Calendar className='h-3.5 w-3.5 text-muted-foreground' />
-                          <span>{new Date(dataset.created_at).toLocaleDateString()}</span>
+                          <span>Uploaded: {new Date(record.created_at).toLocaleDateString()}</span>
                         </div>
-                        {dataset.source && (
-                          <div className='text-[11px] bg-muted px-2 py-0.5 rounded inline-block truncate max-w-full'>
-                            Source: {dataset.source}
-                          </div>
-                        )}
                         <div className='flex items-center justify-end pt-2 gap-1'>
                           <Button
                             variant='ghost'
                             size='xs'
-                            onClick={() => handleDeleteDataset(dataset.id, dataset.name)}
+                            onClick={() => handleDeleteRecord(record.id, record.sales_id, record.year)}
                             className='text-muted-foreground hover:text-destructive hover:bg-destructive/10'
                           >
                             <Trash2 className='h-3.5 w-3.5 mr-1' />

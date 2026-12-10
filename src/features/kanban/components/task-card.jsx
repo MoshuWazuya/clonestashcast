@@ -2,7 +2,7 @@
 
 import { Badge } from '@/components/ui/badge';
 import { KanbanItem } from '@/components/ui/kanban';
-import { Icons } from '@/components/icons';
+import { Icons } from '@/components/general/icons';
 import { useTaskStore } from '../utils/store';
 
 export function TaskCard({ task, ...props }) {

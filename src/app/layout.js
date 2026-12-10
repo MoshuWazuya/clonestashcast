@@ -1,5 +1,6 @@
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import AIChatBubble from "@/components/general/ai-chat-bubble";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -22,7 +23,10 @@ export default function RootLayout({ children }) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className={`${geistSans.className} font-sans min-h-full flex flex-col antialiased`}>{children}</body>
+      <body className={`${geistSans.className} font-sans min-h-full flex flex-col antialiased`}>
+          {children}
+          <AIChatBubble />
+        </body>
     </html>
   );
 }

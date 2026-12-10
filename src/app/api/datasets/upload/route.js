@@ -3,74 +3,116 @@ import { supabase } from '@/supabaseClient';
 
 export async function POST(request) {
   try {
-    const { name, description, category, source, sourceUrl, data } = await request.json();
+    const { year, data } = await request.json();
 
-    console.log('[upload] Received upload request:', { name, category, rowCount: data?.length });
+    console.log('[upload] Received upload request:', { year, rowCount: data?.length });
 
-    if (!name || !category || !data || data.length === 0) {
-      return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+    if (!year || !data || data.length === 0) {
+      return NextResponse.json({ error: 'Missing required fields (year and data)' }, { status: 400 });
     }
 
-    // Insert dataset metadata
-    const { data: dataset, error: datasetError } = await supabase
-      .from('datasets')
+    let productsUpserted = 0;
+    let salesInserted = 0;
+
+    // Create one Sales record for this yearly upload
+    const { data: salesRecord, error: salesError } = await supabase
+      .from('Sales')
       .insert({
-        name,
-        description,
-        source: source || 'CSV Upload',
-        source_url: sourceUrl || null,
-        category,
-        row_count: data.length,
-        column_count: Object.keys(data[0] || {}).length,
+        sale_date: `${year}-12-31`,       // End of year as the date
+        salesman_id: null,                 // No salesman for CSV uploads
+        total_amount: data.reduce((sum, row) => sum + (parseFloat(row.amount) || 0), 0),
       })
       .select()
       .single();
 
-    if (datasetError) {
-      console.error('[upload] Error creating dataset:', datasetError);
-      return NextResponse.json({ error: datasetError.message || 'Failed to create dataset' }, { status: 500 });
+    if (salesError) {
+      console.error('[upload] Error creating Sales record:', salesError);
+      return NextResponse.json({ error: salesError.message || 'Failed to create sales record' }, { status: 500 });
     }
 
-    // Insert column metadata
-    const columns = Object.keys(data[0] || {}).map((key) => {
-      const sampleValue = data[0][key];
-      const columnType = typeof sampleValue === 'number' ? 'number' : sampleValue instanceof Date ? 'date' : 'text';
+    // Process each CSV row
+    for (const row of data) {
+      const stockCode = String(row.stock_code || '').trim();
+      const description = String(row.description || '').trim();
+      const quantity = parseInt(row.sales_qty) || 0;
+      const unitPrice = parseFloat(row.unit_price) || 0;
+      const amount = parseFloat(row.amount) || 0;
 
-      return {
-        dataset_id: dataset.id,
-        column_name: key,
-        column_type: columnType,
-        is_metric: columnType === 'number',
-        is_dimension: columnType === 'text',
-      };
+      if (!stockCode || !description) continue;
+
+      // Upsert Product: insert if new stock_code, update price if exists
+      const { data: existingProduct } = await supabase
+        .from('Product')
+        .select('product_id')
+        .eq('stock_code', stockCode)
+        .maybeSingle();
+
+      let productId;
+
+      if (existingProduct) {
+        // Update the product price
+        productId = existingProduct.product_id;
+        await supabase
+          .from('Product')
+          .update({ product_price: unitPrice })
+          .eq('product_id', productId);
+      } else {
+        // Insert new product
+        const { data: newProduct, error: productError } = await supabase
+          .from('Product')
+          .insert({
+            stock_code: stockCode,
+            product_name: description,
+            product_price: unitPrice,
+            cost_price: 0,
+            current_stock: 0,
+            reorder_level: 0,
+            category_id: null,
+          })
+          .select('product_id')
+          .single();
+
+        if (productError) {
+          console.error('[upload] Error inserting product:', productError, { stockCode, description });
+          continue; // Skip this row but continue with others
+        }
+        productId = newProduct.product_id;
+        productsUpserted++;
+      }
+
+      // Insert Sales_List row
+      const { error: salesListError } = await supabase
+        .from('Sales_List')
+        .insert({
+          sales_id: salesRecord.sales_id,
+          product_id: productId,
+          quantity_sold: quantity,
+          subtotal: amount,
+        });
+
+      if (salesListError) {
+        console.error('[upload] Error inserting sales list:', salesListError);
+        continue;
+      }
+      salesInserted++;
+    }
+
+    // Log this upload as a single entry in upload_log
+    const totalAmount = data.reduce((sum, row) => sum + (parseFloat(row.amount) || 0), 0);
+    await supabase.from('upload_log').insert({
+      file_name: `${year} Sales Record`,
+      year: parseInt(year),
+      item_count: salesInserted,
+      total_amount: totalAmount,
+      sales_id: salesRecord.sales_id,
     });
 
-    if (columns.length > 0) {
-      const { error: columnsError } = await supabase.from('dataset_columns').insert(columns);
-      if (columnsError) {
-        console.error('[upload] Error creating columns:', columnsError);
-      }
-    }
-
-    // Clean and serialize data
-    const rows = data.map((row) => ({
-      dataset_id: dataset.id,
-      data: JSON.parse(JSON.stringify(row)),
-    }));
-
-    // Insert in batches of 100 rows
-    const batchSize = 100;
-    for (let i = 0; i < rows.length; i += batchSize) {
-      const batch = rows.slice(i, i + batchSize);
-      const { error: rowsError } = await supabase.from('dataset_rows').insert(batch);
-
-      if (rowsError) {
-        console.error('[upload] Error inserting batch:', rowsError);
-        return NextResponse.json({ error: `Failed to insert data at row ${i}: ${rowsError.message}` }, { status: 500 });
-      }
-    }
-
-    return NextResponse.json({ success: true, datasetId: dataset.id });
+    return NextResponse.json({
+      success: true,
+      salesId: salesRecord.sales_id,
+      productsUpserted,
+      salesInserted,
+    });
   } catch (error) {
     console.error('[upload] Upload error:', error);
     return NextResponse.json({ error: error?.message || 'Internal server error' }, { status: 500 });

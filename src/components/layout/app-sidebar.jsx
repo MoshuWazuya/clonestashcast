@@ -29,9 +29,9 @@ import {
   SidebarMenuSubItem,
   SidebarRail
 } from '@/components/ui/sidebar';
-import { UserAvatarProfile } from '@/components/user-avatar-profile';
+import { UserAvatarProfile } from '@/components/general/user-avatar-profile';
 import { navGroups } from '@/config/nav-config';
-import { Icons } from '@/components/icons';
+import { Icons } from '@/components/general/icons';
 import { supabase } from '@/supabaseClient';
 
 export default function AppSidebar() {
