@@ -1,4 +1,3 @@
-'use client';
 
 import { Icons } from '@/components/general/icons';
 import { Badge } from '@/components/ui/badge';

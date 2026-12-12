@@ -25,6 +25,14 @@ export const navGroups = [
         shortcut: ['k', 'k'],
         isActive: false,
         items: []
+      },
+      {
+        title: 'Forecasting',
+        url: '/forecasting',
+        icon: 'trendingUp',
+        shortcut: ['f', 'f'],
+        isActive: false,
+        items: []
       }
     ]
   },

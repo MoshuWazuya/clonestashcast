@@ -1,8 +1,5 @@
-"use client";
-
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
+import { Link, useNavigate } from "react-router-dom";
 import { cn } from "cn";
 import { supabase } from "@/supabaseClient";
 
@@ -17,7 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 
 export function LoginForm({ className, ...props }) {
-  const router = useRouter();
+  const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
@@ -41,7 +38,7 @@ export function LoginForm({ className, ...props }) {
     }
 
     if (data.session) {
-      router.push("/Homepage");
+      navigate("/Homepage");
     }
   };
 
@@ -60,7 +57,7 @@ export function LoginForm({ className, ...props }) {
       <form onSubmit={handleLogin}>
         <FieldGroup>
           <div className="flex flex-col items-center gap-2 text-center">
-            <Link href="/" className="flex flex-col items-center gap-2 font-medium">
+            <Link to="/" className="flex flex-col items-center gap-2 font-medium">
               <img
                 src="/stashcast-logo.png"
                 alt="StashCast Logo"
@@ -71,7 +68,7 @@ export function LoginForm({ className, ...props }) {
             <h1 className="text-xl font-bold">Welcome to StashCast</h1>
             <FieldDescription>
               Don't have an account?{" "}
-              <Link href="/signup" className="underline underline-offset-4">
+              <Link to="/signup" className="underline underline-offset-4">
                 Sign up
               </Link>
             </FieldDescription>

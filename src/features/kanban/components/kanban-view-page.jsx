@@ -1,4 +1,3 @@
-'use client';
 
 import PageContainer from '@/components/layout/page-container';
 import { KanbanBoard } from './kanban-board';

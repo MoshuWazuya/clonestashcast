@@ -1,20 +1,18 @@
-'use client';
-
 import PageContainer from '@/components/layout/page-container';
 import PersonalInformationSection from '@/components/profile/personal-information';
 import DangerZone from '@/components/profile/danger';
 import { supabase } from '@/supabaseClient';
-import { useRouter } from 'next/navigation';
+import { useNavigate } from 'react-router-dom';
 import { Toaster, toast } from 'sonner';
 
 export default function ProfileView() {
-  const router = useRouter();
+  const navigate = useNavigate();
 
   const handleLogoutAll = async () => {
     try {
       await supabase.auth.signOut({ scope: 'global' });
       toast.success('Signed out from all sessions');
-      router.push('/login');
+      navigate('/login');
     } catch (err) {
       console.error('Logout error:', err);
       toast.error('Failed to log out');
@@ -31,7 +29,7 @@ export default function ProfileView() {
         toast.info('Processing account deletion...');
         // Sign out user after deletion confirmation
         await supabase.auth.signOut();
-        router.push('/signup');
+        navigate('/signup');
       } catch (err) {
         console.error('Delete account error:', err);
         toast.error('Failed to process deletion request');

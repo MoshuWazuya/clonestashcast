@@ -1,8 +1,5 @@
-'use client';
-
 import * as React from 'react';
-import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import {
@@ -35,14 +32,14 @@ import { Icons } from '@/components/general/icons';
 import { supabase } from '@/supabaseClient';
 
 export default function AppSidebar() {
-  const pathname = usePathname();
-  const router = useRouter();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
 
   return (
     <Sidebar collapsible='icon'>
       <SidebarHeader className='border-b border-sidebar-border/50 p-2 group-data-[collapsible=icon]:p-2'>
         <Link
-          href='/Homepage'
+          to='/Homepage'
           className='flex items-center rounded-lg p-1.5 transition-colors hover:bg-sidebar-accent overflow-hidden'
         >
           <div className='grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden'>
@@ -82,7 +79,7 @@ export default function AppSidebar() {
                         {item.items?.map((subItem) => (
                           <SidebarMenuSubItem key={subItem.title}>
                             <SidebarMenuSubButton
-                              render={<Link href={subItem.url} aria-label={subItem.title} />}
+                              render={<Link to={subItem.url} aria-label={subItem.title} />}
                               isActive={pathname === subItem.url}
                             >
                               <span>{subItem.title}</span>
@@ -95,7 +92,7 @@ export default function AppSidebar() {
                 ) : (
                   <SidebarMenuItem key={item.title}>
                     <SidebarMenuButton
-                      render={<Link href={item.url} aria-label={item.title} />}
+                      render={<Link to={item.url} aria-label={item.title} />}
                       tooltip={item.title}
                       isActive={pathname === item.url}
                     >
@@ -140,14 +137,14 @@ export default function AppSidebar() {
                 <DropdownMenuSeparator />
 
                 <DropdownMenuGroup>
-                  <DropdownMenuItem onClick={() => router.push('/dashboard/profile')}>
+                  <DropdownMenuItem onClick={() => navigate('/dashboard/profile')}>
                     <Icons.account className='mr-2 h-4 w-4' />
                     Profile
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     onClick={async () => {
                       await supabase.auth.signOut();
-                      router.push('/');
+                      navigate('/');
                     }}
                   >
                     <Icons.logout aria-hidden className='mr-2 h-4 w-4' />

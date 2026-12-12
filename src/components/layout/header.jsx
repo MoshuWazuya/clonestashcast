@@ -1,12 +1,10 @@
-'use client';
-
 import React from 'react';
-import { usePathname } from 'next/navigation';
+import { useLocation } from 'react-router-dom';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { Separator } from '@/components/ui/separator';
 
 export default function Header({ title }) {
-  const pathname = usePathname();
+  const { pathname } = useLocation();
 
   const getPageTitle = () => {
     if (title) return title;
@@ -15,6 +13,7 @@ export default function Header({ title }) {
     if (pathname?.includes('/Product')) return 'Product';
     if (pathname?.includes('/Kanban')) return 'Kanban';
     if (pathname?.includes('/Markup-rules')) return 'Markup Rules';
+    if (pathname?.includes('/forecasting')) return 'Forecasting';
     return 'Homepage';
   };
 

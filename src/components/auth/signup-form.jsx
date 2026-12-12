@@ -1,8 +1,5 @@
-"use client";
-
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
+import { Link, useNavigate } from "react-router-dom";
 import { cn } from "cn";
 import { supabase } from "@/supabaseClient";
 
@@ -12,7 +9,7 @@ import {Field,FieldDescription,FieldGroup,FieldLabel,} from "@/components/ui/fie
 import { Input } from "@/components/ui/input";
 
 export function SignupForm({ className, ...props }) {
-  const router = useRouter();
+  const navigate = useNavigate();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -52,7 +49,7 @@ export function SignupForm({ className, ...props }) {
 
     setSuccessMsg("Registration successful");
     setTimeout(() => {
-      router.push(data.session ? "/Homepage" : "/login");
+      navigate(data.session ? "/Homepage" : "/login");
     }, 1200);
   };
 
@@ -140,7 +137,7 @@ export function SignupForm({ className, ...props }) {
                 </Button>
                 <FieldDescription className="text-center">
                   Already have an account?{" "}
-                  <Link href="/login" className="underline underline-offset-4">
+                  <Link to="/login" className="underline underline-offset-4">
                     Sign in
                   </Link>
                 </FieldDescription>

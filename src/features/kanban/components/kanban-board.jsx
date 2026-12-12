@@ -1,4 +1,3 @@
-'use client';
 
 import { useCallback, useRef } from 'react';
 import { Kanban, KanbanBoard as KanbanBoardPrimitive, KanbanOverlay } from '@/components/ui/kanban';

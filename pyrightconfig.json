@@ -1,0 +1,7 @@
+{
+  "venvPath": "stashcast-ml",
+  "venv": ".venv",
+  "include": [
+    "stashcast-ml"
+  ]
+}

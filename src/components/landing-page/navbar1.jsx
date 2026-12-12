@@ -1,5 +1,4 @@
-"use client";
-import Link from "next/link";
+import { Link } from "react-router-dom";
 import { Book, Menu, Sunset, Trees, Zap } from "lucide-react";
 import { cn } from "cn";
 
@@ -83,7 +82,7 @@ const Navbar1 = ({
         <nav className="hidden items-center justify-between lg:flex">
           <div className="flex items-center gap-6">
             {/* Logo */}
-            <Link href={logo.url || "/"} className="flex items-center gap-2">
+            <Link to={logo.url || "/"} className="flex items-center gap-2">
               {logo.src && (
                 <img
                   src={logo.src}
@@ -104,8 +103,8 @@ const Navbar1 = ({
             </div>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" render={<Link href={auth.login.url} />} nativeButton={false}>{auth.login.title}</Button>
-            <Button size="sm" render={<Link href={auth.signup.url} />} nativeButton={false}>{auth.signup.title}</Button>
+            <Button variant="outline" size="sm" render={<Link to={auth.login.url} />} nativeButton={false}>{auth.login.title}</Button>
+            <Button size="sm" render={<Link to={auth.signup.url} />} nativeButton={false}>{auth.signup.title}</Button>
           </div>
         </nav>
 
@@ -113,7 +112,7 @@ const Navbar1 = ({
         <div className="block lg:hidden">
           <div className="flex items-center justify-between">
             {/* Logo */}
-            <Link href={logo.url || "/"} className="flex items-center gap-2">
+            <Link to={logo.url || "/"} className="flex items-center gap-2">
               {logo.src && (
                 <img
                   src={logo.src}
@@ -130,7 +129,7 @@ const Navbar1 = ({
               <SheetContent className="overflow-y-auto">
                 <SheetHeader>
                   <SheetTitle>
-                    <Link href={logo.url || "/"} className="flex items-center gap-2">
+                    <Link to={logo.url || "/"} className="flex items-center gap-2">
                       {logo.src && (
                         <img
                           src={logo.src}
@@ -150,8 +149,8 @@ const Navbar1 = ({
                   </Accordion>
 
                   <div className="flex flex-col gap-3">
-                    <Button variant="outline" render={<Link href={auth.login.url} />} nativeButton={false}>{auth.login.title}</Button>
-                    <Button render={<Link href={auth.signup.url} />} nativeButton={false}>{auth.signup.title}</Button>
+                    <Button variant="outline" render={<Link to={auth.login.url} />} nativeButton={false}>{auth.login.title}</Button>
+                    <Button render={<Link to={auth.signup.url} />} nativeButton={false}>{auth.signup.title}</Button>
                   </div>
                 </div>
               </SheetContent>
